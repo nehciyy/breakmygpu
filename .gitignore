@@ -1,0 +1,17 @@
+# Secrets and cluster access
+kubeconfig
+*.kubeconfig
+admin.conf
+*.pem
+*.key
+.env
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# Ansible
+.ansible/
+*.retry
