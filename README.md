@@ -93,6 +93,10 @@ Tested on Ubuntu 24.04.5 with containerd 2.4.3, on VMware Workstation.
 - [ ] Run the same setup on AWS
 - [ ] Benchmark vLLM on real GPUs
 
+## License
+
+See [LICENSE](LICENSE).
+
 ---
 
 This is a personal project and isn't affiliated with NVIDIA.

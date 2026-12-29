@@ -4,14 +4,30 @@ kubeconfig
 admin.conf
 *.pem
 *.key
+id_ed25519*
 .env
+.env.*
+!.env.example
 
-# Terraform
+# Terraform (.terraform.lock.hcl should be committed)
 .terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars
+!example.tfvars
+*.tfplan
+crash.log
 
 # Ansible
 .ansible/
 *.retry
+.vault_pass
+
+# Python, editors and OS files
+__pycache__/
+.venv/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
