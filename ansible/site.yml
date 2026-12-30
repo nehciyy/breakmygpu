@@ -1,0 +1,15 @@
+---
+- name: Prepare the nodes
+  ansible.builtin.import_playbook: prepare.yml
+
+- name: Install containerd
+  ansible.builtin.import_playbook: containerd.yml
+
+- name: Install the Kubernetes tools
+  ansible.builtin.import_playbook: kubernetes.yml
+
+- name: Create the cluster
+  ansible.builtin.import_playbook: control-plane.yml
+
+- name: Join the GPU nodes
+  ansible.builtin.import_playbook: workers.yml

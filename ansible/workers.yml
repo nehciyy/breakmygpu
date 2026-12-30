@@ -1,0 +1,44 @@
+---
+- name: Join the GPU nodes to the cluster
+  hosts: gpu_nodes
+  become: true
+  vars:
+    control_node: "{{ groups['control_plane'][0] }}"
+
+  tasks:
+    - name: Check whether this node has already joined
+      ansible.builtin.stat:
+        path: /etc/kubernetes/kubelet.conf
+      register: kubelet_conf
+
+    - name: Create a short-lived join command on the control plane
+      ansible.builtin.command: kubeadm token create --ttl 15m --print-join-command
+      delegate_to: "{{ control_node }}"
+      register: join_command
+      changed_when: true
+      no_log: true
+      when: not kubelet_conf.stat.exists
+
+    - name: Join the cluster
+      ansible.builtin.command: "{{ join_command.stdout }}"
+      args:
+        creates: /etc/kubernetes/kubelet.conf
+      no_log: true
+      when: not kubelet_conf.stat.exists
+
+    - name: Wait for the node to be Ready
+      ansible.builtin.command:
+        cmd: >-
+          kubectl --kubeconfig /etc/kubernetes/admin.conf wait
+          --for=condition=Ready node/{{ inventory_hostname }} --timeout=300s
+      delegate_to: "{{ control_node }}"
+      changed_when: false
+
+    - name: Label the node as a worker
+      ansible.builtin.command:
+        cmd: >-
+          kubectl --kubeconfig /etc/kubernetes/admin.conf label node
+          {{ inventory_hostname }} node-role.kubernetes.io/worker= --overwrite
+      delegate_to: "{{ control_node }}"
+      register: node_label
+      changed_when: "'not labeled' not in node_label.stdout"
