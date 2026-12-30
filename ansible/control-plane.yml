@@ -1,0 +1,48 @@
+---
+- name: Create the cluster
+  hosts: control_plane
+  become: true
+  vars:
+    pod_network_cidr: 10.244.0.0/16
+    flannel_version: v0.29.0
+
+  tasks:
+    - name: Create the control plane
+      ansible.builtin.command:
+        cmd: >-
+          kubeadm init
+          --apiserver-advertise-address={{ ansible_host }}
+          --pod-network-cidr={{ pod_network_cidr }}
+        creates: /etc/kubernetes/admin.conf
+
+    - name: Create the kubectl config folder
+      ansible.builtin.file:
+        path: "/home/{{ ansible_user }}/.kube"
+        state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0700"
+
+    - name: Let your user run kubectl
+      ansible.builtin.copy:
+        src: /etc/kubernetes/admin.conf
+        dest: "/home/{{ ansible_user }}/.kube/config"
+        remote_src: true
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0600"
+
+    - name: Install the pod network (Flannel)
+      ansible.builtin.command:
+        cmd: >-
+          kubectl --kubeconfig /etc/kubernetes/admin.conf apply -f
+          https://github.com/flannel-io/flannel/releases/download/{{ flannel_version }}/kube-flannel.yml
+      register: flannel
+      changed_when: "'created' in flannel.stdout or 'configured' in flannel.stdout"
+
+    - name: Wait for the node to be Ready
+      ansible.builtin.command:
+        cmd: >-
+          kubectl --kubeconfig /etc/kubernetes/admin.conf wait
+          --for=condition=Ready node/{{ inventory_hostname }} --timeout=300s
+      changed_when: false

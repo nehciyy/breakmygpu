@@ -1,0 +1,43 @@
+---
+- name: Install the Kubernetes tools
+  hosts: all
+  become: true
+  vars:
+    kubernetes_version: "1.37"
+
+  tasks:
+    - name: Add the Kubernetes package repository
+      ansible.builtin.deb822_repository:
+        name: kubernetes
+        types: deb
+        uris: "https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_version }}/deb/"
+        suites: /
+        signed_by: "https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_version }}/deb/Release.key"
+      register: kubernetes_repo
+
+    - name: Refresh the package list
+      ansible.builtin.apt:
+        update_cache: true
+      when: kubernetes_repo is changed # noqa: no-handler
+
+    - name: Install kubeadm, kubelet and kubectl
+      ansible.builtin.apt:
+        name:
+          - kubeadm
+          - kubelet
+          - kubectl
+        state: present
+
+    - name: Stop normal updates from upgrading Kubernetes
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: hold
+      loop:
+        - kubeadm
+        - kubelet
+        - kubectl
+
+    - name: Start kubelet on every boot
+      ansible.builtin.systemd_service:
+        name: kubelet
+        enabled: true

@@ -4,7 +4,7 @@
 
 GPUs fail, and the first time you handle it shouldn't be in production. breakmygpu is a small cluster that runs on a laptop, simulates NVIDIA GPU failures, and lets you practise what comes next: spot the fault, raise an alert, and take the node out of service.
 
-> **Status: work in progress.** Node setup works today. See the [roadmap](#roadmap) for the rest.
+> **Status: work in progress.** The control plane builds and runs today. See the [roadmap](#roadmap) for the rest.
 
 ## How it will work
 
@@ -70,22 +70,27 @@ Set your VM's IP and username in `inventory.ini`, then run:
 ansible all -m ping
 ansible-playbook prepare.yml
 ansible-playbook containerd.yml
+ansible-playbook kubernetes.yml
+ansible-playbook control-plane.yml
+kubectl get nodes
 ```
 
 | Playbook | What it does |
 |---|---|
 | `prepare.yml` | Turns off swap, loads kernel modules, sets network options |
 | `containerd.yml` | Installs containerd 2.x with the systemd cgroup driver |
+| `kubernetes.yml` | Installs kubeadm, kubelet and kubectl 1.37 and pins their versions |
+| `control-plane.yml` | Creates the cluster with kubeadm and installs Flannel |
 
 The playbooks are safe to run again. A second run should report `changed=0`.
 
-Tested on Ubuntu 24.04.5 with containerd 2.4.3, on VMware Workstation.
+Tested on Ubuntu 24.04.5 with Kubernetes 1.37.4 and containerd 2.4.3, on VMware Workstation.
 
 ## Roadmap
 
 - [x] Prepare Ubuntu nodes with Ansible
 - [x] Install and configure containerd
-- [ ] Build the Kubernetes cluster with kubeadm
+- [x] Build the Kubernetes cluster with kubeadm
 - [ ] Add a worker node with simulated GPUs
 - [ ] Deploy Prometheus, Grafana and alerts with Terraform
 - [ ] Deploy Ollama and agentgateway with Terraform
