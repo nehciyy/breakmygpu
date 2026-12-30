@@ -33,19 +33,29 @@
         name: containerd.io
         state: present
 
+    # This layout matches what nvidia-ctk writes, so the file stays unchanged
+    # after the simulated GPUs are installed.
     - name: Configure containerd
       ansible.builtin.copy:
         dest: /etc/containerd/config.toml
         mode: "0644"
         content: |
-          version = 3
           imports = ["/etc/containerd/conf.d/*.toml"]
+          version = 3
 
-          [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runc]
-            runtime_type = "io.containerd.runc.v2"
+          [plugins]
 
-          [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runc.options]
-            SystemdCgroup = true
+            [plugins."io.containerd.cri.v1.runtime"]
+
+              [plugins."io.containerd.cri.v1.runtime".containerd]
+
+                [plugins."io.containerd.cri.v1.runtime".containerd.runtimes]
+
+                  [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runc]
+                    runtime_type = "io.containerd.runc.v2"
+
+                    [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runc.options]
+                      SystemdCgroup = true
       notify: Restart containerd
 
     - name: Start containerd now and on every boot

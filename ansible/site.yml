@@ -13,3 +13,6 @@
 
 - name: Join the GPU nodes
   ansible.builtin.import_playbook: workers.yml
+
+- name: Add simulated GPUs
+  ansible.builtin.import_playbook: gpus.yml

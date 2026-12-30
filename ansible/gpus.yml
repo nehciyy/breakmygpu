@@ -1,0 +1,97 @@
+---
+- name: Add simulated GPUs
+  hosts: control_plane
+  become: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  vars:
+    helm_version: v4.3.3
+    mokka_version: 0.10.0
+    gpu_count: 8
+    mokka_values:
+      gpu:
+        profile: h100
+      nodeSelector:
+        mokka.nvidia.com/type: sgpu
+
+  tasks:
+    - name: Create a folder for Helm
+      ansible.builtin.file:
+        path: "/opt/helm-{{ helm_version }}"
+        state: directory
+        mode: "0755"
+
+    - name: Download Helm
+      ansible.builtin.unarchive:
+        src: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz"
+        dest: "/opt/helm-{{ helm_version }}"
+        remote_src: true
+        creates: "/opt/helm-{{ helm_version }}/linux-amd64/helm"
+
+    - name: Put Helm on the PATH
+      ansible.builtin.file:
+        src: "/opt/helm-{{ helm_version }}/linux-amd64/helm"
+        dest: /usr/local/bin/helm
+        state: link
+
+    - name: Label the GPU nodes
+      ansible.builtin.command: "kubectl label node {{ item }} mokka.nvidia.com/type=sgpu --overwrite"
+      loop: "{{ groups['gpu_nodes'] }}"
+      register: gpu_label
+      changed_when: "'not labeled' not in gpu_label.stdout"
+
+    - name: Check which Mokka release is installed
+      ansible.builtin.command: helm list -n mokka --filter ^nvml-mock$ -o json
+      register: mokka_release
+      changed_when: false
+
+    - name: Check which Mokka settings are in use
+      ansible.builtin.command: helm get values nvml-mock -n mokka -o json
+      register: mokka_current
+      changed_when: false
+      failed_when: false
+
+    - name: Install Mokka (the simulated GPU driver)
+      ansible.builtin.command:
+        cmd: >-
+          helm upgrade --install nvml-mock
+          oci://ghcr.io/nvidia/k8s-test-infra/chart/nvml-mock
+          --version {{ mokka_version }}
+          --namespace mokka --create-namespace --values -
+        stdin: "{{ mokka_values | to_json }}"
+      changed_when: true
+      when: >-
+        (mokka_release.stdout | from_json | map(attribute='chart') | list) != ['nvml-mock-' ~ mokka_version]
+        or (mokka_release.stdout | from_json | map(attribute='status') | list) != ['deployed']
+        or (mokka_current.stdout | default('{}', true) | from_json) != mokka_values
+
+    - name: Wait for Mokka to be ready
+      ansible.builtin.command: kubectl -n mokka rollout status ds/nvml-mock --timeout=15m
+      changed_when: false
+
+    - name: Install the NVIDIA device plugin
+      ansible.builtin.command:
+        cmd: kubectl apply -f -
+        stdin: "{{ lookup('ansible.builtin.file', 'files/device-plugin.yml') }}"
+      register: device_plugin
+      changed_when: "'unchanged' not in device_plugin.stdout"
+
+    - name: Wait for the device plugin to be ready
+      ansible.builtin.command: kubectl -n kube-system rollout status ds/nvidia-device-plugin --timeout=10m
+      changed_when: false
+
+    - name: Wait for Kubernetes to see the GPUs
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - node
+          - "{{ item }}"
+          - -o
+          - 'jsonpath={.status.allocatable.nvidia\.com/gpu}'
+      loop: "{{ groups['gpu_nodes'] }}"
+      register: gpus
+      until: gpus.stdout == gpu_count | string
+      retries: 30
+      delay: 5
+      changed_when: false
